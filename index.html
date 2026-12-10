@@ -2572,6 +2572,21 @@
             </div>
         </div>
     </div>
+
+    <div class="confirm-modal" id="adminPasswordModal">
+        <div class="modal-box">
+            <h3>🔐 Modo Administrador</h3>
+            <p>Digite a senha para ativar o modo administrador.</p>
+            <div class="password-input-wrapper">
+                <input type="password" id="adminPasswordInput" placeholder="Senha" autocomplete="off" onkeydown="if(event.key==='Enter'){checkAdminPassword();}">
+            </div>
+            <p id="adminPasswordError" style="display:none;color:var(--danger);margin-bottom:15px;font-weight:700;">Senha incorreta. Tente novamente.</p>
+            <div class="modal-buttons">
+                <button class="btn btn-primary" onclick="checkAdminPassword()">Entrar</button>
+                <button class="btn btn-secondary" onclick="closeAdminPasswordModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
     
     <div class="add-modal" id="addModal">
         <div class="modal-content">
@@ -2936,6 +2951,9 @@
             energyWhatsApp: '556232432020'
         };
         
+        // Senha do modo administrador: só com ela dá para ativar o modo admin e configurar o sistema
+        const ADMIN_PASSWORD = 'pl33nkmls4js5bre';
+
         // Backup real dos inquilinos (carregado automaticamente na primeira vez que
         // o app abrir sem dados salvos no localStorage). Depois disso, o app passa
         // a usar sempre os dados salvos localmente.
@@ -5651,9 +5669,34 @@
             }
         }
         
-        // Administração
+        // Administração (protegida por senha)
         function requestAdminAccess() {
-            toggleAdmin();
+            if (isAdmin) {
+                toggleAdmin();
+                return;
+            }
+            document.getElementById('adminPasswordInput').value = '';
+            document.getElementById('adminPasswordError').style.display = 'none';
+            document.getElementById('adminPasswordModal').classList.add('show');
+            setTimeout(function() { document.getElementById('adminPasswordInput').focus(); }, 100);
+        }
+
+        function closeAdminPasswordModal() {
+            document.getElementById('adminPasswordModal').classList.remove('show');
+            document.getElementById('adminPasswordInput').value = '';
+        }
+
+        function checkAdminPassword() {
+            var typed = document.getElementById('adminPasswordInput').value;
+            if (typed === ADMIN_PASSWORD) {
+                closeAdminPasswordModal();
+                toggleAdmin();
+                showNotification('success', 'Modo Administrador', 'Modo administrador ativado');
+            } else {
+                document.getElementById('adminPasswordError').style.display = 'block';
+                document.getElementById('adminPasswordInput').value = '';
+                document.getElementById('adminPasswordInput').focus();
+            }
         }
         
         function toggleAdmin() {
