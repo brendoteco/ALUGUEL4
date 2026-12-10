@@ -2943,7 +2943,28 @@
                 <label>💬 WhatsApp Equatorial (Energia)</label>
                 <input type="text" id="configEnergyWhatsApp" placeholder="55 62 3243-2020">
             </div>
-            
+
+            <div id="fotosQuadroSection" style="border-top: 1px solid #eee; margin-top: 16px; padding-top: 14px;">
+                <div style="font-weight: 700; margin-bottom: 10px;">📸 Fotos do quadro</div>
+                <div class="utility-input-group">
+                    <label>⚡ Foto do quadro de energia</label>
+                    <div style="display:flex;gap:8px;">
+                        <button type="button" class="btn btn-secondary" onclick="document.getElementById('inputFotoEnergia').click()">Trocar foto</button>
+                        <button type="button" class="btn btn-secondary" onclick="restaurarFotoQuadro('energia')">Restaurar padrão</button>
+                    </div>
+                    <input type="file" id="inputFotoEnergia" accept="image/*" style="display:none" onchange="trocarFotoQuadro('energia', this)">
+                </div>
+                <div class="utility-input-group">
+                    <label>💧 Foto do quadro de água</label>
+                    <div style="display:flex;gap:8px;">
+                        <button type="button" class="btn btn-secondary" onclick="document.getElementById('inputFotoAgua').click()">Trocar foto</button>
+                        <button type="button" class="btn btn-secondary" onclick="restaurarFotoQuadro('agua')">Restaurar padrão</button>
+                    </div>
+                    <input type="file" id="inputFotoAgua" accept="image/*" style="display:none" onchange="trocarFotoQuadro('agua', this)">
+                </div>
+                <p style="font-size:12px;color:#888;margin:0;">Depois de trocar a foto, use o botão "Marcar minha caixa nesta foto" no quadro do inquilino para posicionar a caixa.</p>
+            </div>
+
             <button class="btn btn-primary" style="width: 100%;" onclick="saveUtilityConfig()">
                 💾 Salvar Configurações
             </button>
@@ -3004,9 +3025,13 @@
         function getPanelBoxForTenant(tenant) {
             if (!tenant) return null;
             const acc = (tenant.energyAccount || '').trim();
+            const custom = mapaPainelCustom().energia || {};
+            if (acc && custom[acc]) return custom[acc];
             if (acc && ENERGY_PANEL_MAP[acc]) return ENERGY_PANEL_MAP[acc];
             const casa = (tenant.energyApartment || '').trim();
             if (casa) {
+                const c1 = Object.values(custom).find(b => b.casa === casa);
+                if (c1) return c1;
                 const found = Object.values(ENERGY_PANEL_MAP).find(b => b.casa === casa);
                 if (found) return found;
             }
@@ -3020,14 +3045,15 @@
                     <div class="panel-quadro-section">
                         <div class="panel-quadro-title">⚡ Quadro de Energia</div>
                         <div class="panel-quadro-notfound">Este inquilino ainda não foi identificado na foto do quadro. Cadastre o nº da casa de energia para localizar.</div>
+                        ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('energia', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                     </div>
                 `;
             }
             return `
                 <div class="panel-quadro-section">
                     <div class="panel-quadro-title">⚡ Quadro de Energia — Casa ${box.casa}</div>
-                    <div class="panel-quadro-image-wrap" onclick="openQuadroZoom()">
-                        <img src="${ENERGY_PANEL_IMAGE}" alt="Foto do quadro de energia">
+                    <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'energia', ${tenant.id})">
+                        <img src="${fotoEnergiaAtual()}" alt="Foto do quadro de energia">
                         <div class="panel-quadro-highlight" style="left:${box.left}%; top:${box.top}%; width:${box.w}%; height:${box.h}%; border-color:${box.color};"></div>
                     </div>
                     <div class="panel-quadro-info">
@@ -3037,12 +3063,13 @@
                     <button class="panel-quadro-share-btn" onclick="shareQuadroWhatsApp(${tenant.id})">
                         📤 Compartilhar Quadro no WhatsApp
                     </button>
+                    ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('energia', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                 </div>
             `;
         }
 
         function openQuadroZoom(src) {
-            document.getElementById('quadroZoomImg').src = src || ENERGY_PANEL_IMAGE;
+            document.getElementById('quadroZoomImg').src = src || fotoEnergiaAtual();
             document.getElementById('quadroZoomOverlay').classList.add('show');
         }
 
@@ -3065,7 +3092,7 @@
             const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
             try {
-                const resp = await fetch(ENERGY_PANEL_IMAGE);
+                const resp = await fetch(fotoEnergiaAtual());
                 const blob = await resp.blob();
                 const file = new File([blob], `quadro-energia-casa-${casa}.jpg`, { type: 'image/jpeg' });
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3076,7 +3103,7 @@
                 // segue para o fallback abaixo
             }
             // Fallback: abre a foto para o usuário salvar/enviar manualmente + abre o WhatsApp já com o texto pronto
-            window.open(ENERGY_PANEL_IMAGE, '_blank');
+            window.open(fotoEnergiaAtual(), '_blank');
             window.open(waUrl, '_blank');
         }
 
@@ -3102,12 +3129,18 @@
         function getWaterBoxForTenant(tenant) {
             if (!tenant) return null;
             const acc = (tenant.energyAccount || '').trim();
+            const custom = mapaPainelCustom().agua || {};
+            if (acc && custom[acc]) return custom[acc];
             if (acc) {
                 const byUc = Object.values(WATER_PANEL_MAP).find(b => b.uc === acc);
                 if (byUc) return byUc;
             }
             const casa = (tenant.energyApartment || '').trim();
-            if (casa && WATER_PANEL_MAP[casa]) return WATER_PANEL_MAP[casa];
+            if (casa) {
+                const c1 = Object.values(custom).find(b => b.casa === casa);
+                if (c1) return c1;
+                if (WATER_PANEL_MAP[casa]) return WATER_PANEL_MAP[casa];
+            }
             return null;
         }
 
@@ -3118,14 +3151,15 @@
                     <div class="panel-quadro-section panel-quadro-water">
                         <div class="panel-quadro-title">💧 Quadro de Água</div>
                         <div class="panel-quadro-notfound">Este inquilino ainda não foi identificado na foto dos hidrômetros. Cadastre o nº da casa de energia ou a UC para localizar.</div>
+                        ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('agua', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                     </div>
                 `;
             }
             return `
                 <div class="panel-quadro-section panel-quadro-water">
                     <div class="panel-quadro-title">💧 Quadro de Água — Casa ${box.casa}</div>
-                    <div class="panel-quadro-image-wrap" onclick="openQuadroZoom(WATER_PANEL_IMAGE)">
-                        <img src="${WATER_PANEL_IMAGE}" alt="Foto do quadro de água">
+                    <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'agua', ${tenant.id})">
+                        <img src="${fotoAguaAtual()}" alt="Foto do quadro de água">
                         <div class="panel-quadro-highlight" style="left:${box.left}%; top:${box.top}%; width:${box.w}%; height:${box.h}%; border-color:${box.color};"></div>
                     </div>
                     <div class="panel-quadro-info">
@@ -3135,6 +3169,7 @@
                     <button class="panel-quadro-share-btn" onclick="shareWaterQuadroWhatsApp(${tenant.id})">
                         📤 Compartilhar Quadro de Água no WhatsApp
                     </button>
+                    ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('agua', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                 </div>
             `;
         }
@@ -3160,7 +3195,7 @@
             const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
             try {
-                const resp = await fetch(WATER_PANEL_IMAGE);
+                const resp = await fetch(fotoAguaAtual());
                 const blob = await resp.blob();
                 const file = new File([blob], `quadro-agua-casa-${casaRef}.jpg`, { type: 'image/jpeg' });
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3170,8 +3205,89 @@
             } catch (e) {
                 // segue para o fallback abaixo
             }
-            window.open(WATER_PANEL_IMAGE, '_blank');
+            window.open(fotoAguaAtual(), '_blank');
             window.open(waUrl, '_blank');
+        }
+
+        // ===== FOTOS DO QUADRO (trocáveis pelo usuário, só no modo administrador) =====
+        // A foto guardada no aparelho vale; sem ela, vale a foto padrão embutida.
+        function fotoEnergiaAtual() {
+            try { return localStorage.getItem('fotoEnergia') || ENERGY_PANEL_IMAGE; } catch (e) { return ENERGY_PANEL_IMAGE; }
+        }
+        function fotoAguaAtual() {
+            try { return localStorage.getItem('fotoAgua') || WATER_PANEL_IMAGE; } catch (e) { return WATER_PANEL_IMAGE; }
+        }
+        function fotoEnergiaCustom() {
+            try { return localStorage.getItem('fotoEnergia'); } catch (e) { return null; }
+        }
+        function fotoAguaCustom() {
+            try { return localStorage.getItem('fotoAgua'); } catch (e) { return null; }
+        }
+        function trocarFotoQuadro(tipo, input) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const max = 1280;
+                    let w = img.width, h = img.height;
+                    if (w > max || h > max) { const r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    try {
+                        localStorage.setItem(tipo === 'agua' ? 'fotoAgua' : 'fotoEnergia', c.toDataURL('image/jpeg', 0.8));
+                        showNotification('success', 'Foto do quadro', 'Foto atualizada! Agora marque a caixa do inquilino na foto.');
+                        renderTenants();
+                        try { salvarFotosNaNuvem(); } catch (err) {}
+                    } catch (err) { showNotification('error', 'Foto do quadro', 'Não foi possível salvar a foto neste aparelho.'); }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            input.value = '';
+        }
+        function restaurarFotoQuadro(tipo) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            try { localStorage.removeItem(tipo === 'agua' ? 'fotoAgua' : 'fotoEnergia'); } catch (e) {}
+            showNotification('success', 'Foto do quadro', 'Foto padrão restaurada.');
+            renderTenants();
+            try { salvarFotosNaNuvem(); } catch (e) {}
+        }
+        function mapaPainelCustom() {
+            return painelMapa || {};
+        }
+        function salvarPainelMapa() {
+            try { localStorage.setItem('painelMapa', JSON.stringify(painelMapa)); } catch (e) {}
+        }
+        let marcacaoQuadroAtiva = null; // {tipo:'energia'|'agua', tenantId}
+        function ativarMarcacaoQuadro(tipo, tenantId) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            marcacaoQuadroAtiva = { tipo: tipo, tenantId: tenantId };
+            showNotification('info', 'Marcar caixa', 'Agora toque na foto onde fica a caixa deste inquilino.');
+        }
+        function aoClicarFotoQuadro(event, tipo, tenantId) {
+            if (marcacaoQuadroAtiva && marcacaoQuadroAtiva.tipo === tipo && marcacaoQuadroAtiva.tenantId === tenantId) {
+                const wrap = event.currentTarget;
+                const r = wrap.getBoundingClientRect();
+                const x = Math.max(0, Math.min(100, ((event.clientX - r.left) / r.width) * 100));
+                const y = Math.max(0, Math.min(100, ((event.clientY - r.top) / r.height) * 100));
+                const tenant = tenants.find(function(t) { return t.id === tenantId; });
+                const casa = (tenant && tenant.energyApartment) || '';
+                const box = { left: +Math.max(0, Math.min(93, x - 3.5)).toFixed(2), top: +Math.max(0, Math.min(91, y - 4.5)).toFixed(2), w: 7, h: 9, color: '#e63946', colorName: 'Marcada por você', casa: casa };
+                if (!painelMapa.energia) painelMapa.energia = {};
+                if (!painelMapa.agua) painelMapa.agua = {};
+                painelMapa[tipo][(tenant && tenant.energyAccount) || ('casa:' + casa)] = box;
+                salvarPainelMapa();
+                marcacaoQuadroAtiva = null;
+                showNotification('success', 'Caixa marcada', 'Posição salva para este inquilino.');
+                renderTenants();
+                try { saveData(); } catch (e) {}
+                return;
+            }
+            openQuadroZoom(tipo === 'agua' ? fotoAguaAtual() : fotoEnergiaAtual());
         }
 
         // ===== BUSCA DE INQUILINOS (nome, casa ou UC de água/energia) =====
@@ -3217,6 +3333,9 @@
         // Histórico mensal
         let monthlyHistory = JSON.parse(localStorage.getItem('monthlyHistory')) || {...BACKUP_DATA.monthlyHistory};
 
+        // Mapa de caixas marcado pelo usuário nas fotos do quadro (sobrepõe o mapa embutido)
+        let painelMapa = (() => { try { return JSON.parse(localStorage.getItem('painelMapa') || '{}'); } catch (e) { return {}; } })();
+
         // ===== BACKUP NA NUVEM (Firebase) — mesmo projeto dos outros sistemas =====
         // Os dados ficam em aluguel4/dados. Se o Firebase falhar ou não houver
         // internet, o app continua funcionando só com o localStorage.
@@ -3246,7 +3365,7 @@
         }
 
         function dadosParaNuvem() {
-            return { tenants: tenants, config: config, monthlyHistory: monthlyHistory, utilityConfig: utilityConfig, updatedAt: new Date().toISOString() };
+            return { tenants: tenants, config: config, monthlyHistory: monthlyHistory, utilityConfig: utilityConfig, painelMapa: painelMapa, updatedAt: new Date().toISOString() };
         }
 
         function salvarNaNuvem() {
@@ -3267,6 +3386,7 @@
                 if (dados.config) config = Object.assign({}, DEFAULT_CONFIG, dados.config);
                 if (dados.monthlyHistory) monthlyHistory = dados.monthlyHistory;
                 if (dados.utilityConfig) utilityConfig = Object.assign({}, DEFAULT_UTILITY_CONFIG, dados.utilityConfig);
+                if (dados.painelMapa) painelMapa = dados.painelMapa;
                 return true;
             } catch (e) { console.warn('Falha ao aplicar dados da nuvem', e); return false; }
         }
@@ -3294,6 +3414,8 @@
                         salvarNaNuvem();
                     }
                     escutarNuvem();
+                    carregarFotosDaNuvem();
+                    escutarFotosNaNuvem();
                 }).catch(function(e) {
                     console.warn('Firebase leitura falhou, seguindo só com dados locais', e);
                     fbAluguelSomenteLocal = true;
@@ -3321,6 +3443,80 @@
         }
 
         
+        // ===== FOTOS DO QUADRO NA NUVEM (nó separado — data URLs grandes não vão no aluguel4/dados) =====
+        const ALUGUEL_FB_FOTOS_REF = 'aluguel4/fotos';
+        let fbFotosRef = null, fbFotosUltimoEnvio = '', fbFotosEscutando = false;
+
+        function fotosParaNuvem() {
+            let energia = null, agua = null;
+            try { energia = localStorage.getItem('fotoEnergia'); agua = localStorage.getItem('fotoAgua'); } catch (e) {}
+            return { energia: energia, agua: agua, updatedAt: new Date().toISOString() };
+        }
+
+        // Grava as fotos na nuvem SÓ quando uma foto é trocada ou restaurada (ou importada).
+        function salvarFotosNaNuvem() {
+            if (fbAluguelSomenteLocal) return;
+            if (!initFirebaseAluguel()) return;
+            try {
+                if (!fbFotosRef) fbFotosRef = firebase.database().ref(ALUGUEL_FB_FOTOS_REF);
+                var dados = fotosParaNuvem();
+                fbFotosUltimoEnvio = dados.updatedAt;
+                try { localStorage.setItem('fotosUpdatedAt', dados.updatedAt); } catch (e) {}
+                var p = fbFotosRef.set(dados);
+                if (p && p.catch) p.catch(function(e) { console.warn('Falha ao salvar fotos na nuvem', e); });
+            } catch (e) { console.warn('Falha ao salvar fotos na nuvem', e); }
+        }
+
+        function aplicarFotosDaNuvem(dados) {
+            if (!dados) return false;
+            try {
+                if (dados.energia) { try { localStorage.setItem('fotoEnergia', dados.energia); } catch (e) {} }
+                else { try { localStorage.removeItem('fotoEnergia'); } catch (e) {} }
+                if (dados.agua) { try { localStorage.setItem('fotoAgua', dados.agua); } catch (e) {} }
+                else { try { localStorage.removeItem('fotoAgua'); } catch (e) {} }
+                if (dados.updatedAt) { try { localStorage.setItem('fotosUpdatedAt', dados.updatedAt); } catch (e) {} }
+                return true;
+            } catch (e) { console.warn('Falha ao aplicar fotos da nuvem', e); return false; }
+        }
+
+        function carregarFotosDaNuvem() {
+            if (fbAluguelSomenteLocal) return;
+            if (!initFirebaseAluguel()) return;
+            try {
+                if (!fbFotosRef) fbFotosRef = firebase.database().ref(ALUGUEL_FB_FOTOS_REF);
+                fbFotosRef.once('value').then(function(snap) {
+                    var dados = snap.val();
+                    var localSync = '';
+                    try { localSync = localStorage.getItem('fotosUpdatedAt') || ''; } catch (e) {}
+                    if (dados && (dados.energia || dados.agua)) {
+                        if (!dados.updatedAt || !localSync || dados.updatedAt > localSync) {
+                            if (aplicarFotosDaNuvem(dados)) renderTenants();
+                        } else {
+                            salvarFotosNaNuvem();
+                        }
+                    } else {
+                        var temLocal = false;
+                        try { temLocal = !!(localStorage.getItem('fotoEnergia') || localStorage.getItem('fotoAgua')); } catch (e) {}
+                        if (temLocal) salvarFotosNaNuvem();
+                    }
+                }).catch(function(e) { console.warn('Falha ao ler fotos da nuvem', e); });
+            } catch (e) { console.warn('Fotos da nuvem indisponíveis', e); }
+        }
+
+        function escutarFotosNaNuvem() {
+            if (!fbAluguelPronto || fbFotosEscutando) return;
+            try {
+                if (!fbFotosRef) fbFotosRef = firebase.database().ref(ALUGUEL_FB_FOTOS_REF);
+                fbFotosEscutando = true;
+                fbFotosRef.on('value', function(snap) {
+                    var dados = snap.val();
+                    if (!dados) return;
+                    if (dados.updatedAt && dados.updatedAt === fbFotosUltimoEnvio) return; // eco da própria gravação
+                    if (aplicarFotosDaNuvem(dados)) renderTenants();
+                });
+            } catch (e) { console.warn('Falha ao escutar fotos na nuvem', e); }
+        }
+
         function initializeTenants(count) {
             const today = new Date();
             const dueDate = new Date(today.getFullYear(), today.getMonth(), config.dueDay);
@@ -3478,6 +3674,8 @@
             document.getElementById('configWaterWhatsApp').value = formatWhatsAppDisplay(utilityConfig.waterWhatsApp);
             document.getElementById('configEnergyWhatsApp').value = formatWhatsAppDisplay(utilityConfig.energyWhatsApp);
             document.getElementById('utilityConfigModal').classList.add('show');
+            var fotosSec = document.getElementById('fotosQuadroSection');
+            if (fotosSec) fotosSec.style.display = isAdmin ? '' : 'none';
         }
         
         function closeUtilityConfigModal() {
@@ -3838,6 +4036,7 @@
                 localStorage.setItem('tenants', JSON.stringify(tenants));
                 localStorage.setItem('rentConfig', JSON.stringify(config));
                 localStorage.setItem('monthlyHistory', JSON.stringify(monthlyHistory));
+                localStorage.setItem('painelMapa', JSON.stringify(painelMapa));
                 localStorage.setItem('lastSync', new Date().toISOString());
                 updateSyncStatus(true);
                 return true;
@@ -6336,6 +6535,9 @@
                 config: config,
                 monthlyHistory: monthlyHistory,
                 utilityConfig: utilityConfig,
+                painelMapa: painelMapa,
+                fotoEnergia: fotoEnergiaCustom(),
+                fotoAgua: fotoAguaCustom(),
                 exportDate: new Date().toISOString(),
                 version: '4.0'
             };
@@ -6369,6 +6571,11 @@
                             if (data.config) config = {...config, ...data.config};
                             if (data.monthlyHistory) monthlyHistory = data.monthlyHistory;
                             if (data.utilityConfig) utilityConfig = {...utilityConfig, ...data.utilityConfig};
+                            if (data.painelMapa) { painelMapa = data.painelMapa; try { localStorage.setItem('painelMapa', JSON.stringify(painelMapa)); } catch (e) {} }
+                            let fotosImportadas = false;
+                            if (data.fotoEnergia) { try { localStorage.setItem('fotoEnergia', data.fotoEnergia); fotosImportadas = true; } catch (e) {} }
+                            if (data.fotoAgua) { try { localStorage.setItem('fotoAgua', data.fotoAgua); fotosImportadas = true; } catch (e) {} }
+                            if (fotosImportadas) { try { salvarFotosNaNuvem(); } catch (e) {} }
                             saveData();
                             updateUtilityDisplays();
                             renderTenants();
