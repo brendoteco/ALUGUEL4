@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-VERSAO: 2026-12-15-enviar-contas-whatsapp -->
+<html lang="pt-BR"><!-- ALUGUEL4-VERSAO: 2026-12-15-aviso-contas-prontas -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4*/
 (function(){var SYS='aluguel4',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -4946,6 +4946,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             tenant[campoFaturas(tipo)].push({ referencia: ref, vencimento: venc, valor: valor, link: link, paga: false, registradaEm: new Date().toISOString() });
             saveData();
             renderFaturasCasa(tipo);
+            renderTenants();
             showNotification('success', 'Fatura salva!', 'Ficou registrada nesta casa e sincroniza para o outro celular');
         }
         function faturaOrdenada(tipo, indice) {
@@ -4961,7 +4962,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             var r = faturaOrdenada(tipo, indice);
             if (!r) return;
             r.fatura.paga = !r.fatura.paga;
-            saveData(); renderFaturasCasa(tipo);
+            saveData(); renderFaturasCasa(tipo); renderTenants();
         }
         function excluirFaturaCasa(tipo, indice) {
             if (!isAdmin) { requestAdminAccess(); return; }
@@ -4971,7 +4972,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 var arr = r.tenant[campoFaturas(tipo)];
                 var pos = arr.indexOf(r.fatura);
                 if (pos >= 0) arr.splice(pos, 1);
-                saveData(); renderFaturasCasa(tipo);
+                saveData(); renderFaturasCasa(tipo); renderTenants();
             });
         }
         function buscarFaturasCasa(tipo) {
@@ -5167,6 +5168,29 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             showNotification('success', 'Mensagem pronta no WhatsApp',
                 digits ? 'Este aparelho não compartilha arquivo direto: o PDF foi baixado, anexe ele na conversa do inquilino'
                        : 'Sem WhatsApp cadastrado para o inquilino: escolha o contato e anexe o PDF baixado');
+        }
+
+        // ===== Aviso de contas em cada inquilino (prontas / ainda não prontas) =====
+        // Pronto SOMENTE com fatura em aberto registrada de verdade (água e/ou luz).
+        // Clicar no aviso pronto envia todas juntas em PDF (mesmo fluxo do painel);
+        // clicar no não pronto abre o painel de faturas da casa para registrar/ver.
+        function avisoContasHTML(tenant) {
+            var dados = coletarContasEnvio(tenant, 'todas');
+            if (dados.qtd > 0) {
+                return '<button type="button" class="aviso-contas aviso-contas-prontas" onclick="enviarContasDoCard(' + tenant.id + ')" '
+                    + 'style="width:100%;margin:8px 0;padding:12px;border:0;border-radius:10px;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;font-weight:800;font-size:0.95rem;cursor:pointer;">'
+                    + '🧾 Contas prontas para enviar (' + dados.qtd + (dados.qtd === 1 ? ' conta' : ' contas') + ' • ' + fmtBRL(dados.total) + ') — tocar para enviar em PDF</button>';
+            }
+            return '<button type="button" class="aviso-contas aviso-contas-nao-prontas" onclick="abrirPainelFaturasDoCard(' + tenant.id + ')" '
+                + 'style="width:100%;margin:8px 0;padding:12px;border:2px dashed #94a3b8;border-radius:10px;background:#f1f5f9;color:#475569;font-weight:800;font-size:0.95rem;cursor:pointer;">'
+                + '🧾 Contas ainda não prontas — tocar para registrar/ver</button>';
+        }
+        function enviarContasDoCard(tenantId) {
+            currentTenantUtilityId = tenantId;
+            enviarContasWhatsApp('todas');
+        }
+        function abrirPainelFaturasDoCard(tenantId) {
+            openTenantWaterModal(tenantId);
         }
 
         function updateTenantUtilityDisplays() {
@@ -6612,6 +6636,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                         </div>
                         ` : ''}
                     </div>
+                    ${avisoContasHTML(tenant)}
                     ${interestHTML}
                     ${dayValueHTML}
                     ${utilitySectionHTML}
