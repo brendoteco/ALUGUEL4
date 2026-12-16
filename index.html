@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-VERSAO: 2026-12-15-aviso-contas-prontas -->
+<html lang="pt-BR"><!-- ALUGUEL4-VERSAO: 2026-12-16-abertura-sem-recarga -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4*/
 (function(){var SYS='aluguel4',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -35,7 +35,7 @@ function recarregar(){guardar();ls('ultima',String(Date.now()));ls('restaurar','
  catch(e){location.replace(u.href)}}
 var tratando=false;
 function tratar(msg){if(tratando)return;var m=String(msg||'');
- if(/ResizeObserver|Script error\.?$|ResizeObserver loop/i.test(m))return;
+ if(/ResizeObserver|Script error\.?$|ResizeObserver loop|ServiceWorker|serviceWorker\.register/i.test(m))return;
  tratando=true;registrar(m);guardar();
  var ultima=parseInt(ls('ultima')||'0',10);
  if(Date.now()-ultima>600000){setTimeout(recarregar,400)}
@@ -3525,8 +3525,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                     && !localStorage.getItem('fotoEnergia') && !localStorage.getItem('fotoAgua');
             } catch (e) { return false; }
         })();
-        let config = JSON.parse(localStorage.getItem('rentConfig')) || {...BACKUP_DATA.config};
-        let utilityConfig = JSON.parse(localStorage.getItem('utilityConfig')) || {...BACKUP_DATA.utilityConfig};
+        const lerLocalSeguro=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+        let config = lerLocalSeguro('rentConfig', {...BACKUP_DATA.config});
+        let utilityConfig = lerLocalSeguro('utilityConfig', {...BACKUP_DATA.utilityConfig});
         if (!utilityConfig.birthDate) { utilityConfig.birthDate = '08/02/1972'; try { localStorage.setItem('utilityConfig', JSON.stringify(utilityConfig)); } catch(e) {} }
         if (utilityConfig.energyLink && utilityConfig.energyLink.includes('pagamento-de-faturas')) { utilityConfig.energyLink = 'https://go.equatorialenergia.com.br/'; try { localStorage.setItem('utilityConfig', JSON.stringify(utilityConfig)); } catch(e) {} }
         let isAdmin = false;
@@ -3536,10 +3537,10 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         let currentHistoryTenantId = null;
         
         // Dados dos inquilinos (usa o backup real na primeira abertura)
-        let tenants = JSON.parse(localStorage.getItem('tenants')) || BACKUP_DATA.tenants;
+        let tenants = lerLocalSeguro('tenants', BACKUP_DATA.tenants); if(!Array.isArray(tenants)||!tenants.length) tenants = BACKUP_DATA.tenants;
         
         // Histórico mensal
-        let monthlyHistory = JSON.parse(localStorage.getItem('monthlyHistory')) || {...BACKUP_DATA.monthlyHistory};
+        let monthlyHistory = lerLocalSeguro('monthlyHistory', {...BACKUP_DATA.monthlyHistory});
 
         // Mapa de caixas marcado pelo usuário nas fotos do quadro (sobrepõe o mapa embutido)
         let painelMapa = (() => { try { return JSON.parse(localStorage.getItem('painelMapa') || '{}'); } catch (e) { return {}; } })();
@@ -3706,7 +3707,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             return null;
         }
         function aplicarValorArea(area, valor) {
-            if (area === 'tenants') tenants = Array.isArray(valor) ? valor : [];
+            if (area === 'tenants') tenants = (Array.isArray(valor) && valor.length) ? valor : tenants;
             else if (area === 'config') config = Object.assign({}, DEFAULT_CONFIG, valor || {});
             else if (area === 'monthlyHistory') monthlyHistory = valor || {};
             else if (area === 'utilityConfig') utilityConfig = Object.assign({}, DEFAULT_UTILITY_CONFIG, valor || {});
@@ -3922,7 +3923,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 var metaRemota = metaRemotaArea(atual, area);
                 var hashRemoto = metaRemota.hash || (temRemoto ? hashSync(valorRemotoArea(atual, area)) : null);
                 var venceLocal;
-                if (!temRemoto) venceLocal = true;
+                if (area==='tenants' && (!Array.isArray(local[area])||!local[area].length) && Array.isArray(atual[area]) && atual[area].length) venceLocal=false;
+                else                 if (!temRemoto) venceLocal = true;
                 else if ((metaLocal.ts || '') > (metaRemota.ts || '')) venceLocal = true;
                 else if ((metaLocal.ts || '') === (metaRemota.ts || '') && metaLocal.hash !== hashRemoto
                     && syncPendente.areas.indexOf(area) >= 0) venceLocal = true;
@@ -4519,14 +4521,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             }));
         }
         
-        // Service Worker para PWA
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('data:text/javascript;base64,' + btoa(`
-                self.addEventListener('install', e => e.waitUntil(self.skipWaiting()));
-                self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-                self.addEventListener('fetch', e => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
-            `)).then(() => console.log('Service Worker registrado'));
-        }
+        // Sem Service Worker embutido: data: e invalido e fazia o guardiao recarregar.
         
         // Instalação do PWA
         window.addEventListener('beforeinstallprompt', (e) => {
@@ -6055,7 +6050,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
 
         // ===== CALCULADORA FLUTUANTE COM HISTÓRICO DE SOMAS =====
-        let calcHistory = JSON.parse(localStorage.getItem('calcHistory')) || [];
+        let calcHistory = (()=>{try{const v=JSON.parse(localStorage.getItem('calcHistory'));return Array.isArray(v)?v:[]}catch(e){return []}})();
         let calcState = {
             display: '0',
             expression: '',
