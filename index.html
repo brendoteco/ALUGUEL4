@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-VERSAO: 2026-12-16-auditoria-cache-confirm -->
+<html lang="pt-BR"><!-- ALUGUEL4-VERSAO: 2026-12-24-admin-persistente -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4*/
 (function(){var SYS='aluguel4',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -3533,6 +3533,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         if (!utilityConfig.birthDate) { utilityConfig.birthDate = '08/02/1972'; try { localStorage.setItem('utilityConfig', JSON.stringify(utilityConfig)); } catch(e) {} }
         if (utilityConfig.energyLink && utilityConfig.energyLink.includes('pagamento-de-faturas')) { utilityConfig.energyLink = 'https://go.equatorialenergia.com.br/'; try { localStorage.setItem('utilityConfig', JSON.stringify(utilityConfig)); } catch(e) {} }
         let isAdmin = false;
+        try { isAdmin = localStorage.getItem('aluguel4_adminAberto') === '1'; } catch (e) {}
         let tenantStatusFilter = 'all';
         let tempQuantity = 12;
         let deferredPrompt = null;
@@ -7713,6 +7714,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function toggleAdmin() {
             isAdmin = !isAdmin;
+            try { if (isAdmin) localStorage.setItem('aluguel4_adminAberto', '1'); else localStorage.removeItem('aluguel4_adminAberto'); } catch (e) {}
             const toggle = document.getElementById('adminToggle');
             const controls = document.getElementById('adminControls');
             
@@ -8336,7 +8338,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         // Abertura rápida: mostra já o que está neste celular (local), sem esperar
         // o SDK do Firebase/rede; a sincronização continua no DOMContentLoaded.
-        try { updateUtilityDisplays(); renderTenants(); updateLiveClocks(); } catch (e) {}
+        try { if (isAdmin) { var _t=document.getElementById('adminToggle'); if(_t)_t.classList.add('active'); var _c=document.getElementById('adminControls'); if(_c)_c.classList.add('show'); } updateUtilityDisplays(); renderTenants(); updateCredentialVisibility(); updateLiveClocks(); } catch (e) {}
         document.addEventListener('DOMContentLoaded', () => {
             updateUtilityDisplays();
             renderTenants();
